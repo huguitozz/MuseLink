@@ -230,7 +230,11 @@ try{
  db.exec('COMMIT')
  return send(201,{id:mid,due})
 }catch{if(db.isTransaction)db.exec('ROLLBACK');return bad(500)}}
- case 'GET /inbox':{const rows=query(`SELECT id,sender,body,due,kind AS type,parent,event FROM msgs WHERE recipient=? AND due<=? AND (expiry IS NULL OR expiry>?) AND seen IS NULL UNION ALL SELECT -id,sender,'Solicitud de amistad de '||sender||'. ¿Quieres aceptarla?',due,'friend_request',NULL,NULL FROM invites WHERE recipient=? AND seen IS NULL ORDER BY due,id LIMIT 20`,me,now,now,me).map(x=>{if(!x.parent)delete x.parent;if(!x.event)delete x.event;return x});return send(200,req.headers["x-delivery"]==="lease"?security.claim(rows,me,now):rows)}
+ case 'GET /inbox':{
+ const lease=req.headers['x-delivery']==='lease'
+ const rows=query(`SELECT * FROM (SELECT id,sender,body,due,kind AS type,parent,event FROM msgs WHERE recipient=? AND due<=? AND (expiry IS NULL OR expiry>?) AND seen IS NULL UNION ALL SELECT -id,sender,'Solicitud de amistad de '||sender||'. ¿Quieres aceptarla?',due,'friend_request',NULL,NULL FROM invites WHERE recipient=? AND seen IS NULL) AS pending
+ WHERE ?=0 OR NOT EXISTS (SELECT 1 FROM leases l WHERE l.who=? AND l.id=pending.id AND l.until>?)
+ ORDER BY due,id LIMIT 20`,me,now,now,me,Number(lease),me,now).map(x=>{if(!x.parent)delete x.parent;if(!x.event)delete x.event;return x});return send(200,lease?security.claim(rows,me,now):rows)}
  case 'GET /schedules':return send(200,query('SELECT id,recipient,freq,upcoming FROM msgs WHERE sender=? AND upcoming IS NOT NULL',me))
 case 'POST /stop':return run('UPDATE msgs SET upcoming=NULL WHERE id=? AND sender=? AND upcoming IS NOT NULL',id,me).changes?ok():bad(404)
 case 'POST /thread':{
@@ -243,7 +247,10 @@ case 'GET /sent':return send(200,query("SELECT id,recipient,CASE WHEN expiry<=? 
  {
   const m=query('SELECT * FROM msgs WHERE id=? AND recipient=? AND due<=?',id,me,now)[0]
   if(!m)return bad(404)
-  if(m.seen)return ok()
+  if(m.seen){
+   const reply=query("SELECT body FROM msgs WHERE parent=? AND sender=? AND recipient=? AND kind='automatic_reply' LIMIT 1",m.id,me,m.sender)[0]
+   return reply?send(200,{ok:true,automatic:true,to:m.sender,text:reply.body.slice('[Automático] '.length)}):ok()
+  }
  if(m.expiry!==null&&m.expiry<=now)return bad(410)
   const rule=['message','question'].includes(m.kind)&&!m.parent&&!m.ref.startsWith('auto:')&&query('SELECT answer FROM replies WHERE owner=? AND peer=? AND question=? AND since<?',me,m.sender,norm(m.body),m.created)[0]
   let auto=false
