@@ -1,0 +1,6 @@
+*
+!server.cjs
+!test.cjs
+!transfer.cjs
+!security.cjs
+!Dockerfile
