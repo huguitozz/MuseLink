@@ -1,0 +1,12 @@
+*
+!.gitignore
+!server.cjs
+!security.cjs
+!transfer.cjs
+!test.cjs
+!Dockerfile
+!compose.yaml
+!README.md
+!.github/
+!.github/workflows/
+!.github/workflows/test.yml
