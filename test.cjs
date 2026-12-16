@@ -77,6 +77,7 @@ async function test(){
  const thread=await call(b,'thread',{id:collaboration})
  assert.equal(thread[0].stage,'completed')
  assert.deepEqual(thread.slice(1).map(item=>item.event),['accept','question','answer','blocked','progress','artifact','complete'])
+ await require('./project-test.cjs')({call,a,h,b,u,hdr,outsider})
  await call(h,'files/delete',{},200,hdr)
  const copy=root+'/login.weekly.enc'
  fs.utimesSync(copy,0,0);assert.ok(cli('recover','peer')===b)

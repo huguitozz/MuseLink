@@ -57,7 +57,10 @@ async function filesAPI(req,res,me,path,send,bad){
  }
  const id=headers['x-file-id']
  if(!id)return bad()
- const f=query('SELECT * FROM files WHERE id=? AND (owner=? OR peer=?)',id,me,me)[0]
+ const f=query('SELECT * FROM files WHERE id=?',id)[0]
+ if(f&&f.owner!==me&&f.peer!==me){
+   if(path!=='GET /files/download'||!require('./projects.cjs').canDownload(query,me,id))return bad(404)
+ }
  if(!f||f.expires<=n||!mutual(f.owner,f.peer))return bad(404)
  if(path==='GET /files/status')return send(200,{offset:fs.statSync(disk(id)).size,done:!!f.mid,size:f.size,sha256:f.digest,expires:f.expires})
  if(path==='GET /files/download'&&f.mid){
@@ -90,7 +93,7 @@ async function filesAPI(req,res,me,path,send,bad){
  const st=fs.statfsSync(folder)
  if(st.bavail*st.bsize-len<reserve)return bad(507)
  const done=offset+len===f.size
- if(done&&query('SELECT count(*) n FROM msgs WHERE sender=? AND created>?',me,Date.now()-3600000)[0].n>=30)return bad(429)
+ if(done&&query('SELECT count(*) n FROM msgs WHERE sender=? AND kind<>\'project\' AND created>?',me,Date.now()-3600000)[0].n>=30)return bad(429)
  const buffer=Buffer.concat(parts)
  if(!offset&&!signature(f.name,buffer))return bad(415)
  fs.appendFileSync(disk(id),buffer)
