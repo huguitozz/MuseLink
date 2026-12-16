@@ -10,3 +10,6 @@
 !.github/
 !.github/workflows/
 !.github/workflows/test.yml
+!projects.cjs
+!project-test.cjs
+!.dockerignore

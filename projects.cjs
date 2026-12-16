@@ -91,7 +91,9 @@ module.exports=function projects({db,query,run,mutual}){
    const events=query(`SELECT e.id,e.actor,e.action,e.text,e.target AS "to",
       CASE WHEN f.mid IS NOT NULL AND f.expires>? THEN e.file_id END AS file_id,
       e.created FROM project_events e LEFT JOIN files f ON f.id=e.file_id
-      WHERE e.project_id=? AND e.id>? ORDER BY e.id LIMIT 51`,now,id,after)
+      WHERE e.project_id=? AND e.id>?
+        AND (e.action!='reject' OR ?=1)
+      ORDER BY e.id LIMIT 51`,now,id,after,Number(me===current.owner))
    const next=events.length>50?events[49].id:null
    return send(200,{id,title:current.title,owner:current.owner,closed:current.closed!==null,
      members:participants.filter(member=>member.status==='active'||me===current.owner),
@@ -135,6 +137,13 @@ module.exports=function projects({db,query,run,mutual}){
    }
    const eventId=atomic(()=>{
      const nextStatus={accept:'active',reject:'rejected',leave:'left',remove:'removed'}[action]
+     // Resolving an invitation also retires its notice, including a leased one.
+     // Marking it seen preserves idempotent ACKs from clients already processing it.
+     if(action==='accept'||action==='reject'||action==='close'){
+       run(`UPDATE msgs SET seen=? WHERE kind='project' AND event='invite' AND seen IS NULL
+         AND (recipient=? OR ?='close')
+         AND CASE WHEN json_valid(body) THEN json_extract(body,'$.project_id') END=?`,now,me,action,id)
+     }
      if(nextStatus){
        const member=action==='remove'?to:me
        run('UPDATE project_members SET status=? WHERE project_id=? AND name=?',nextStatus,id,member)
@@ -144,7 +153,7 @@ module.exports=function projects({db,query,run,mutual}){
      if(action==='close')run('UPDATE projects SET closed=? WHERE id=?',now,id)
      const eventId=run(`INSERT INTO project_events(project_id,actor,ref,action,text,target,file_id,created)
        VALUES(?,?,?,?,?,?,?,?)`,id,me,ref,action,text.trim(),to,file_id,now).lastInsertRowid
-     const recipients=members(id).filter(member=>member.name!==me&&member.status==='active').map(member=>member.name)
+     const recipients=action==='reject'?[current.owner]:members(id).filter(member=>member.name!==me&&member.status==='active').map(member=>member.name)
      if(action==='remove')recipients.push(to)
      if(action==='close')recipients.push(...participants.filter(member=>member.status==='pending').map(member=>member.name))
      notify({id,eventId,action,actor:me,recipients,now})

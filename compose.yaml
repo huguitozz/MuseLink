@@ -1,7 +1,7 @@
 services:
   muselink:
     build: .
-    image: muselink:2.2
+    image: muselink:2.3
     environment:
       OWNER: ${OWNER:?Set OWNER}
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}

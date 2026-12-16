@@ -14,4 +14,4 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_REF"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - run: docker build -t muselink:2.2 .
+      - run: docker build -t muselink:2.3 .

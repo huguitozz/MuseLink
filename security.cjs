@@ -74,3 +74,4 @@ function claim(items,me,n){
 }
 return {auth,claim,seal,open,save}
 }
+

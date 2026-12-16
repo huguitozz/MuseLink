@@ -26,7 +26,11 @@ module.exports = async function testProjects({call, a, h, b, u, hdr, outsider}) 
   assert.ok(invite);
   assert.equal((await poll(carol)).some(item => item.id === invite.id), false);
   assert.deepEqual(await call(carol, 'ack', {id:invite.id}), await call(carol, 'ack', {id:invite.id}));
+  const peerInvite=(await call(b,'inbox')).find(item=>notice(item,'invite'));
+  assert.ok(peerInvite);
   await update(b, 'accept', 'peer-accept');
+  assert.equal((await call(b,'inbox')).some(item=>notice(item,'invite')),false);
+  assert.deepEqual(await call(b,'ack',{id:peerInvite.id}),{ok:true});
   await update(h, 'message', 'setup-context', {text:'The meeting starts at nine'});
   assert.equal((await poll(carol)).some(item => notice(item, 'message')), false);
   await update(carol, 'accept', 'carol-accept');
@@ -59,8 +63,17 @@ module.exports = async function testProjects({call, a, h, b, u, hdr, outsider}) 
   await update(b, 'message', 'after-close', {text:'Late update'}, 409);
 
   const another = (await call(h,'projects/create',{...create,ref:'second-project'},201)).id;
-  await update(carol,'reject','decline',{id:another});
   await update(b,'accept','join',{id:another});
+  await update(carol,'reject','decline',{id:another,text:'Private reason'});
+  assert.ok((await call(h,'projects/thread',{id:another})).events.some(e=>e.action==='reject'));
+  assert.equal((await call(b,'projects/thread',{id:another})).events.some(e=>e.action==='reject'),false);
+  assert.equal((await call(b,'inbox')).some(e=>e.type==='project'&&e.event==='reject'),false);
+  const closedInvite=(await call(h,'projects/create',{title:'Cancelled',members:['carol'],ref:'closed-invite'},201)).id;
+  const outstanding=(await poll(carol)).find(item=>item.type==='project'&&item.event==='invite'&&JSON.parse(item.body).project_id===closedInvite);
+  assert.ok(outstanding);
+  await update(h,'close','cancel-invitations',{id:closedInvite});
+  assert.equal((await call(carol,'inbox')).some(item=>item.id===outstanding.id),false);
+  assert.deepEqual(await call(carol,'ack',{id:outstanding.id}),{ok:true});
   await update(h,'remove','remove-member',{id:another,to:'peer'});
   await call(b,'projects/thread',{id:another},403);
   await call(h,'remove',{name:'peer'});

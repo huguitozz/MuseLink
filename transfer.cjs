@@ -27,12 +27,27 @@ function removeFile(f){
  run('DELETE FROM msgs WHERE id=? AND kind=?',f.mid,'file')
  run('DELETE FROM files WHERE id=?',f.id)
 }
+// An interrupted append may leave a partial chunk or all bytes without a
+// committed message. Only complete, non-final chunks are safe to resume.
+function recoverUploads(){
+ for(const f of query('SELECT * FROM files WHERE mid IS NULL')){
+   const path=disk(f.id)
+   if(!fs.existsSync(path)){
+     removeFile(f)
+     continue
+   }
+   const length=fs.statSync(path).size
+   const offset=Math.floor(Math.min(length,f.size-1)/chunk)*chunk
+   if(offset!==length)fs.truncateSync(path,offset)
+ }
+}
 function purge(){
  for(const f of query('SELECT * FROM files')){
  try{if(f.expires<=Date.now()||!mutual(f.owner,f.peer))removeFile(f)}catch{console.error('File cleanup failed')}
  }
 }
 purge()
+recoverUploads()
 setInterval(purge,60000)
 async function filesAPI(req,res,me,path,send,bad){
  const n=Date.now(),headers=req.headers
