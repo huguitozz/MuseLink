@@ -4,3 +4,5 @@
 !transfer.cjs
 !security.cjs
 !Dockerfile
+!projects.cjs
+!project-test.cjs
